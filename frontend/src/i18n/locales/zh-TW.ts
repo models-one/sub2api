@@ -3623,7 +3623,8 @@ export default {
       poolModeRetryCountHint: '僅在池模式下生效。0 表示不原地重試；預設 {default}，最大 {max}。',
       customErrorCodes: '自定義錯誤碼',
       customErrorCodesHint: '僅對選中的錯誤碼停止排程',
-      customErrorCodesWarning: '僅選中的錯誤碼會停止排程，其他錯誤將返回 500。',
+      customErrorCodesWarning:
+        '自定義錯誤碼僅用於篩選常規的帳號錯誤處理（如停止排程、限流標記），不決定請求是否重試或切換帳號。未選中的錯誤仍可能觸發重試或帳號切換，最終返回給客戶端的狀態碼取決於閘道路徑和錯誤透傳規則，並非統一返回 500。列表為空時不做篩選。',
       customErrorCodes429Warning:
         '429 已有內建的限流處理機制。新增到自定義錯誤碼後，將直接停止排程而非臨時限流。確定要新增嗎？',
       customErrorCodes529Warning:
