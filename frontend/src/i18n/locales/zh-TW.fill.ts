@@ -18,6 +18,10 @@ export default {
   admin: {
     accounts: {
       accountSchedulingThresholdOverride: '帳號自動停調閾值覆蓋',
+      stats: {
+        upstreamErrors: '上游錯誤',
+        totalUpstreamErrors: '30天上游錯誤',
+      },
       accountSchedulingThresholdOverrideDisabledHint: '1-100，達到該用量百分比後臨時不可排程；100 表示禁用當前帳號自動停調。',
       accountSchedulingThresholdOverrideHint: '僅對當前帳號覆蓋平台級自動停調閾值；關閉後使用平台設定。',
       accountSchedulingThresholdOverrideValue: '帳號閾值百分比',
@@ -1040,6 +1044,8 @@ export default {
         bedrockCCCompat: 'Bedrock CC 相容',
         bedrockCCCompatHint: '⚠️ 開啟後，該渠道下 Bedrock 帳號的請求將進行 Claude Code 相容處理（thinking 類型轉換、tool_use ID 清理）',
         billingModelSourceResponse: '按上游回應模型計費',
+        exposeResponseModel: '向使用者顯示實際模型',
+        exposeResponseModelHint: '開啟後，使用者可在使用記錄中看到請求模型與實際響應模型（不包含中間映射鏈）。',
         cacheReadMultiplier: '快取讀倍率',
         cacheReadPriceShort: '快取讀',
         cacheWrite12hHint: '留空沿用通用快取寫入價，僅對上游報告的 OpenAI 12h 寫入生效。',
@@ -1790,6 +1796,9 @@ export default {
       ad: {
         inline: '正在尋找合適的代理 IP？',
       },
+      lastCheckedAt: '檢測於 {time}',
+      selectorAccountCount: '{count} 個帳號',
+      selectorAccountCountTitle: '目前綁定此代理的帳號數',
       backupProxy: '備用代理',
       columns: {
         createdAt: '建立時間',
@@ -1841,6 +1850,7 @@ export default {
     riskControl: {
       action: {
         cyberPolicy: '網路安全策略',
+        imageSafety: '生圖安全拒絕',
         keywordBlock: '關鍵詞攔截',
       },
       activeEngine: '目前生效引擎：{engine}',
@@ -2525,6 +2535,7 @@ export default {
     },
     usage: {
       allUpstreamModelAudit: '全部響應模型狀態',
+      username: '使用者名稱',
       billingModeVideo: '按次(影片)',
       longContext: '長上下文',
       longContextPricingTooltip: '已應用長上下文計費。輸入和輸出費率取決於定價檔位，並非統一倍率。',
@@ -3977,6 +3988,7 @@ export default {
       time: '時間',
     },
     exportRateLimited: '請求過於頻繁，{seconds} 秒後自動繼續匯出',
+    responseModel: '實際響應模型',
     imageBillingSize: '計費尺寸',
     imageInputCost: '圖片輸入費用',
     imageInputSize: '輸入尺寸',
