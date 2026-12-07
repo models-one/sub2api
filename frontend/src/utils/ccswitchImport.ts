@@ -6,7 +6,7 @@ export const DEEPSEEK_CC_SWITCH_CODEX_MODEL = 'deepseek-v4-flash'
 export const KIMI_CC_SWITCH_CODEX_MODEL = 'kimi-for-coding'
 export const GROK_CC_SWITCH_MODEL = 'grok-4.5'
 
-export type CcSwitchClientType = 'claude' | 'gemini' | 'codex'
+export type CcSwitchClientType = 'claude' | 'gemini' | 'codex' | 'codex-http' | 'codex-websocket'
 
 export interface CcSwitchImportConfig {
   app: string
@@ -57,6 +57,10 @@ function withoutTrailingSlashes(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, '')
 }
 
+function isCodexClientType(clientType: CcSwitchClientType): boolean {
+  return clientType === 'codex' || clientType === 'codex-http' || clientType === 'codex-websocket'
+}
+
 export function resolveCcSwitchImportConfig(
   platform: GroupPlatform | undefined | null,
   clientType: CcSwitchClientType,
@@ -72,17 +76,17 @@ export function resolveCcSwitchImportConfig(
       // CC Switch 的 Codex provider 会自行拼 OpenAI 兼容路径，传 /v1 会请求到 /v1/v1/...，
       // 故 codex 分支只去掉末尾斜杠、保留用户配置的根（跟随上游 14483c925，回到 0.2.8 前
       // 本 fork 的原始行为）；claude 分支交给 Claude Code，由其自行拼 /v1/messages，保持原始 baseUrl。
-      if (clientType === 'codex') {
+      if (isCodexClientType(clientType)) {
         return { app: 'codex', endpoint: withoutTrailingSlashes(baseUrl), model: OPENAI_CC_SWITCH_CODEX_MODEL }
       }
       return { app: 'claude', endpoint: baseUrl }
     case 'deepseek':
-      if (clientType === 'codex') {
+      if (isCodexClientType(clientType)) {
         return { app: 'codex', endpoint: withoutTrailingSlashes(baseUrl), model: DEEPSEEK_CC_SWITCH_CODEX_MODEL }
       }
       return { app: 'claude', endpoint: baseUrl }
     case 'kimi':
-      if (clientType === 'codex') {
+      if (isCodexClientType(clientType)) {
         return { app: 'codex', endpoint: withoutTrailingSlashes(baseUrl), model: KIMI_CC_SWITCH_CODEX_MODEL }
       }
       return { app: 'claude', endpoint: baseUrl }
@@ -127,6 +131,9 @@ export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput):
   if (config.app === 'codex') {
     // CC Switch's embedded-config import preserves provider auth and headers.
     // It deliberately leaves global [features] settings to the user.
+    const transport = input.clientType === 'codex-http' || input.clientType === 'codex-websocket'
+      ? `supports_websockets = ${input.clientType === 'codex-websocket'}\n`
+      : ''
     const codexConfig = `model_provider = "sub2api"
 model = ${JSON.stringify(config.model)}
 web_search = "live"
@@ -135,7 +142,7 @@ web_search = "live"
 name = "Sub2API"
 base_url = ${JSON.stringify(config.endpoint)}
 wire_api = "responses"
-${buildCodexApiKeyAuthConfig(input.apiKey)}
+${transport}${buildCodexApiKeyAuthConfig(input.apiKey)}
 `
     const payload = JSON.stringify({ config: codexConfig })
     const bytes = new TextEncoder().encode(payload)

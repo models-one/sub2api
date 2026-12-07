@@ -806,19 +806,19 @@ func convertResponsesToAnthropicTools(tools []ResponsesTool) ([]AnthropicTool, e
 
 	var out []AnthropicTool
 	for _, t := range tools {
-		switch t.Type {
-		case "web_search", "google_search", "web_search_20250305":
+		switch {
+		case strings.HasPrefix(t.Type, "web_search"), t.Type == "google_search":
 			out = append(out, AnthropicTool{
 				Type: "web_search_20250305",
 				Name: "web_search",
 			})
-		case "function":
+		case t.Type == "function":
 			out = append(out, AnthropicTool{
 				Name:        t.Name,
 				Description: t.Description,
 				InputSchema: normalizeAnthropicInputSchema(t.Parameters),
 			})
-		case "custom":
+		case t.Type == "custom":
 			// custom/freeform 工具与 chat 桥同口径降级：Anthropic 协议同样无法
 			// 表达自由文本输入（及其 grammar 约束），退化为单一 input 字符串参数，
 			// 回程再从 arguments 的 input 字段还原（见 extractCustomToolCallInput）。
@@ -827,7 +827,7 @@ func convertResponsesToAnthropicTools(tools []ResponsesTool) ([]AnthropicTool, e
 				Description: t.Description,
 				InputSchema: json.RawMessage(customToolInputSchema),
 			})
-		case "tool_search":
+		case t.Type == "tool_search":
 			// 代理不能改名（codex 的模型侧按 tool_search 这个名字调用），与客户端
 			// 声明的同名工具无法区分，必须显式拒绝；重复声明去重即可。
 			if topLevel[toolSearchProxyName] {
@@ -842,7 +842,7 @@ func convertResponsesToAnthropicTools(tools []ResponsesTool) ([]AnthropicTool, e
 				Description: "Search and load Codex tools, plugins, connectors, and MCP namespaces for the current task.",
 				InputSchema: json.RawMessage(toolSearchProxySchema),
 			})
-		case "namespace":
+		case t.Type == "namespace":
 			flattened, err := namespaceChildrenToAnthropicTools(t, topLevel, flatOwner)
 			if err != nil {
 				return nil, err

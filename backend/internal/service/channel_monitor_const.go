@@ -74,6 +74,9 @@ const (
 	// channel_monitors/channel_monitor_request_templates CHECK、ent 校验器与前端 PROVIDERS，
 	// 唯独没进 service 这几张白名单——不补的话 validateProvider 会把整条监控链路拒死。
 	MonitorProviderOpenCodeGo = "opencode_go"
+	// MonitorProviderOllamaCloud：官方提供 OpenAI 兼容 /v1/chat/completions，
+	// 探活复用通用 OpenAI 兼容 adapter（与国产 3 家同构）。
+	MonitorProviderOllamaCloud = "ollama_cloud"
 
 	// MonitorCheckMode 检测模式（channel_monitors.check_mode）。
 	//   probe       - LLM 探活（默认，原有行为）
@@ -156,7 +159,7 @@ var (
 		"CHANNEL_MONITOR_NOT_FOUND", "channel monitor not found",
 	)
 	ErrChannelMonitorInvalidProvider = infraerrors.BadRequest(
-		"CHANNEL_MONITOR_INVALID_PROVIDER", "provider must be one of openai/anthropic/gemini/grok/antigravity/kimi/zhipu/deepseek/minimax/opencode_go",
+		"CHANNEL_MONITOR_INVALID_PROVIDER", "provider must be one of openai/anthropic/gemini/grok/antigravity/kimi/zhipu/deepseek/minimax/opencode_go/ollama_cloud",
 	)
 	ErrChannelMonitorInvalidCheckMode = infraerrors.BadRequest(
 		"CHANNEL_MONITOR_INVALID_CHECK_MODE", "check_mode must be one of probe/quota/quota_probe; antigravity only supports quota",

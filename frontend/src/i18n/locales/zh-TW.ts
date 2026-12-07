@@ -4291,7 +4291,7 @@ export default {
       urlCopied: '代理 URL 已複製',
       allProtocols: '全部協議',
       allStatus: '全部狀態',
-      searchProxies: '搜尋代理...',
+      searchProxies: '搜尋代理名稱或 IP...',
       protocols: {
         http: 'HTTP',
         https: 'HTTPS',

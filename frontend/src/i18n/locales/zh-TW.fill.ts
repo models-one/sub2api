@@ -17,6 +17,7 @@
 export default {
   admin: {
     accounts: {
+      accessTokenExpired: '存取權杖已過期',
       accountSchedulingThresholdOverride: '帳號自動停調閾值覆蓋',
       stats: {
         upstreamErrors: '上游錯誤',
@@ -473,6 +474,16 @@ export default {
         },
       },
       ollamaCloud: {
+        accountMode: {
+          credits: 'Credits（月度信用池）',
+          creditsDesc: '按月度美元信用額度計費與監控',
+          legacy: 'Legacy（滾動視窗）',
+          legacyDesc: '按官方 5h / 7d 滾動視窗配額計費與監控',
+          monthlyCreditUsd: '月度信用額度（USD）',
+          monthlyCreditUsdInvalid: '月度信用額度須為正數',
+          monthlyCreditUsdPlaceholder: '例如 60',
+          title: '帳號模式',
+        },
         autoRefresh: '自動重新整理用量',
         autoRefreshFailed: '更新自動重新整理設定失敗',
         autoRefreshHint: '只有帳號開關和全域開關同時啟用時才會定時重新整理。',
@@ -480,6 +491,11 @@ export default {
         configured: '已配置',
         deleteConfirm: '確定刪除已儲存的 Ollama 瀏覽器會話及其用量快照？',
         deleteSession: '刪除會話',
+        eligibleReason: {
+          platform_not_eligible: '平台不在 Ollama Cloud 用量白名單內',
+          unsupported_base_url: 'base_url 非官方 ollama.com，無法查詢用量',
+          wrong_account_type: '僅 API Key 帳號支援用量查詢',
+        },
         encryptionKeyRequired: '請先配置持久 TOTP_ENCRYPTION_KEY，再儲存瀏覽器會話。',
         errors: {
           OLLAMA_CLOUD_USAGE_REFRESH_RATE_LIMITED: '重新整理過於頻繁，請在 {retry_after_seconds} 秒後重試。',
@@ -498,6 +514,7 @@ export default {
         fiveHourShort: '5h',
         loadFailed: '載入 Ollama Cloud 用量設定失敗',
         models: '模型',
+        monthlyPoolShort: '月池',
         notConfigured: '未配置',
         notRefreshed: '尚未重新整理',
         ok: '正常',
@@ -550,6 +567,8 @@ export default {
         codexImageToolEnabledDesc: '僅為非 Responses Lite 請求注入 hosted image_generation 工具；客戶端顯式攜帶的圖片工具仍會放行。',
         codexImageToolInherit: '跟隨渠道',
         codexImageToolInheritDesc: '不寫入帳號覆蓋；非 Lite 請求是否注入 hosted 工具由渠道或全域策略決定，客戶端顯式攜帶的 hosted 工具和本地 image_gen 聲明照常放行。',
+        codexRequestCompression: '壓縮 Codex 請求（zstd）',
+        codexRequestCompressionDesc: '對發往 ChatGPT Codex Responses 端點的 HTTP 請求體做 zstd 壓縮，與官方 Codex 客戶端使用 ChatGPT 登入時的行為一致，可大幅減少長對話的上行流量。WebSocket 流量與 /compact 不受影響。',
         endpointCapabilities: '端點能力',
         endpointCapabilitiesDesc: '用於排程篩選。文字端點會跟隨上方 Responses API 支援顯示為 Responses、Chat Completions 或自動模式；Embeddings 獨立控制 /v1/embeddings。',
         flattenNamespaces: '攤平 Codex namespace 工具（相容）',
@@ -691,6 +710,7 @@ export default {
       },
       platforms: {
         minimax: 'MiniMax',
+        ollama_cloud: 'Ollama Cloud',
         opencode_go: 'OpenCode',
         typesafe: 'TypeSafe / Jev',
       },
@@ -796,6 +816,7 @@ export default {
         sub2apiNote: '對應對方用量明細的請求ID列',
       },
       upstreamRequestIdHeaderPlaceholder: '留空不記錄',
+      usageAuthenticationFailed: '額度查詢認證失敗',
       usageWindow: {
         antigravityArgon5h: 'A·5h',
         antigravityArgonWeekly: 'A·週',
@@ -1172,6 +1193,7 @@ export default {
       compositeRoutes: {
         action: '路由',
         addRoute: '新增路由',
+        candidatePlatforms: '候選平台',
         deleteConfirm: '確定刪除此 Composite 路由？',
         editRoute: '編輯路由',
         empty: '暫無 Composite 路由',
@@ -1209,6 +1231,8 @@ export default {
         routes: '已儲存路由',
         scope: '範圍',
         sources: {
+          accountModel: '帳號映射',
+          accountPool: '跨平台帳號池',
           detector: '內建識別',
           route: '路由',
         },
@@ -1329,6 +1353,7 @@ export default {
       platforms: {
         composite: 'Composite',
         minimax: 'MiniMax',
+        ollama_cloud: 'Ollama Cloud',
         opencode_go: 'OpenCode',
         typesafe: 'TypeSafe / Jev',
       },
@@ -2667,8 +2692,8 @@ export default {
       restrictPublicGroupsHint: '開啟後，該使用者僅能使用下方勾選的公開分組；關閉則可使用全部公開分組。',
       searchApiKeyGroups: '搜尋 API Key 分組...',
       searchAuthorizedGroups: '搜尋授權分組...',
+      sortAllMatchingUsers: '對全部符合篩選條件的使用者排序',
       sortBy: '排序方式',
-      sortCurrentPageOnly: '僅對本頁資料排序',
     },
   },
   adminAccessKeys: {
@@ -3555,6 +3580,13 @@ export default {
       success: '已更新 {count} 個金鑰',
       title: '批次編輯',
     },
+    ccsClientSelect: {
+      codexHttp: 'Codex CLI (HTTP)',
+      codexHttpDesc: '使用 HTTP 串流傳輸',
+      codexWebSocket: 'Codex CLI (WebSocket)',
+      codexWebSocketDesc: '需要閘道器及所用反向代理支援 WebSocket',
+      transportTitle: '選擇 Codex 傳輸方式',
+    },
     columnAlwaysVisible: '該列固定顯示，不可隱藏',
     columnSettings: '列設定',
     currentConcurrency: '當前併發',
@@ -3798,6 +3830,7 @@ export default {
       grok: 'Grok',
       kimi: 'Kimi',
       minimax: 'MiniMax',
+      ollama_cloud: 'Ollama Cloud',
       opencode_go: 'OpenCode',
       zhipu: '智譜 GLM',
     },

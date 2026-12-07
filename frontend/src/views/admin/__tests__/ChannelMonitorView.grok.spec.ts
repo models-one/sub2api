@@ -100,6 +100,9 @@ describe('channel monitor Grok provider', () => {
     await flushPromises()
 
     expect(PROVIDERS).toContain(PROVIDER_GROK)
+    // Provider grid mirrors the full backend oneof list (migration 239 CHECK):
+    // openai/anthropic/gemini/grok/antigravity/kimi/zhipu/deepseek/minimax/
+    // opencode_go/ollama_cloud.
     const providerButtons = wrapper.findAll('[data-testid^="monitor-provider-"]')
     // 跟 PROVIDERS 走而不是写死数字：上游每加一个平台就要手改这里
     // （8 → 0.2.4 漏改 → 0.2.5 才补成 10），而该用例不在 CI 的 critical 列表里，

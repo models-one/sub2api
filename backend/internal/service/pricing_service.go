@@ -1626,20 +1626,28 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// Kimi / Moonshot：官方人民币计价，用官方价 + 可配置汇率折算成美元覆盖，
-	// 确保按官方价计费（汇率见 pricing.cny_to_usd_rate 配置）。
-	if pricing := s.kimiMoonshotPricingOverride(modelLower); pricing != nil {
-		return s.applyExplicitPriceOverridesLocked(modelLower, pricing)
-	}
+	// Kimi / Moonshot / DeepSeek / Qwen 人民币官方价快捷表：
+	// 带 ":tag" 的名字（如 Ollama Cloud 的 qwen3.5:397b-cloud、qwen3-coder:0731、kimi-unknown:cloud）
+	// 不走前缀/兜底 CNY 表——否则会把 Ollama Cloud 未定价的带 tag 模型静默落到 qwen-plus/kimi-k2.6
+	// 而绕过计费门禁，也会截胡 qwen3.5:397b-cloud 的内置 fallback 价。
+	// 合法带 tag 的基础 CNY 模型（如 deepseek-v4-pro:0813、kimi-k2.6:cloud）已在 BillingService
+	// 剥 tag 二级确定性查价中通过 GetIdentifiedModelPricing 的精确 CNY 表命中。
+	if !strings.Contains(modelLower, ":") {
+		// Kimi / Moonshot：官方人民币计价，用官方价 + 可配置汇率折算成美元覆盖，
+		// 确保按官方价计费（汇率见 pricing.cny_to_usd_rate 配置）。
+		if pricing := s.kimiMoonshotPricingOverride(modelLower); pricing != nil {
+			return s.applyExplicitPriceOverridesLocked(modelLower, pricing)
+		}
 
-	// DeepSeek V4：同上，人民币官方计价，运行时汇率折算。
-	if pricing := s.deepSeekPricingOverride(modelLower); pricing != nil {
-		return s.applyExplicitPriceOverridesLocked(modelLower, pricing)
-	}
+		// DeepSeek V4：同上，人民币官方计价，运行时汇率折算。
+		if pricing := s.deepSeekPricingOverride(modelLower); pricing != nil {
+			return s.applyExplicitPriceOverridesLocked(modelLower, pricing)
+		}
 
-	// Qwen（通义千问/DashScope）：同上，阿里云百炼官方人民币计价，运行时汇率折算。
-	if pricing := s.qwenPricingOverride(modelLower); pricing != nil {
-		return s.applyExplicitPriceOverridesLocked(modelLower, pricing)
+		// Qwen（通义千问/DashScope）：同上，阿里云百炼官方人民币计价，运行时汇率折算。
+		if pricing := s.qwenPricingOverride(modelLower); pricing != nil {
+			return s.applyExplicitPriceOverridesLocked(modelLower, pricing)
+		}
 	}
 
 	lookupCandidates := s.buildModelLookupCandidates(modelLower)
@@ -1655,15 +1663,24 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	}
 
 	// 5. OpenAI 模型回退策略
-	if strings.HasPrefix(lookupCandidates[0], "gpt-") {
+	// 带 ":tag" 的名字（如 gpt-oss:<tag>、gpt-j:6b 等 Ollama/OpenRouter 变体）不属于官方
+	// OpenAI API 模型命名：不进本回退链 —— 否则 matchOpenAIModel 的末端 catch-all 会把未定价的
+	// 带 tag 模型落到 DefaultTestModel("gpt-5.4") 的价卡（$2.5/$15 per MTok）上静默误计并绕过
+	// ollama_cloud 无价门禁；合法基础模型带 ":tag"（如 gpt-5.4:latest、gpt-4o-mini:free）已在
+	// BillingService 剥 tag 二级确定性查价中命中。无 tag 的连字符形态如 Antigravity 的
+	// "gpt-oss-120b-medium" 不在排除内，保持进 OpenAI 链的既有行为。
+	if strings.HasPrefix(lookupCandidates[0], "gpt-") && !strings.Contains(lookupCandidates[0], ":") {
 		return s.matchOpenAIModel(lookupCandidates[0])
 	}
 
 	// 6. 平台级回退（DeepSeek / Moonshot / GLM）
 	// 本地定制：按平台前缀猜价的兜底，刻意留在 GetModelPricing 而不下沉到
 	// lookupIdentifiedModelPricingLocked——后者必须只做确定性识别。
-	if pricing := s.matchByPlatformFallback(lookupCandidates[0]); pricing != nil {
-		return pricing
+	// 同样跳过带 ":tag" 的模型名，防止未定价的 Ollama Cloud 带 tag 模型绕过计费门禁。
+	if !strings.Contains(lookupCandidates[0], ":") {
+		if pricing := s.matchByPlatformFallback(lookupCandidates[0]); pricing != nil {
+			return pricing
+		}
 	}
 
 	return nil
@@ -1733,7 +1750,13 @@ func (s *PricingService) lookupIdentifiedModelPricingLocked(lookupCandidates []s
 
 	// 3. 尝试模糊匹配（去掉版本号后缀）
 	// claude-opus-4-5-20251101 -> claude-opus-4.5
+	// 基名为空（如 "qwen3.5:397b" 整段带 ":" 被剥光）时不做模糊匹配：空基名会与
+	// 价格表里所有同样剥光的条目（"ollama/llama2:13b" 等 $0 价）相等，按 map 遍历
+	// 顺序随机命中。
 	baseName := s.extractBaseName(lookupCandidates[0])
+	if baseName == "" {
+		return nil
+	}
 	for key, pricing := range s.pricingData {
 		keyBase := s.extractBaseName(strings.ToLower(key))
 		if keyBase == baseName {
@@ -1751,14 +1774,64 @@ func (s *PricingService) GetIdentifiedModelPricing(modelName string) *LiteLLMMod
 	if s == nil {
 		return nil
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
 	modelLower := strings.ToLower(strings.TrimSpace(modelName))
 	if modelLower == "" {
 		return nil
 	}
+
+	// UI 自定义价格覆盖表优先级最高（放在 s.mu.RLock 之前，同 GetModelPricing）。
+	// 否则带 ":tag" 模型（如 Bedrock ...-v1:0、Ollama Cloud 模型）在 BillingService
+	// Pass 1/2 命中 catalog/fallback 时会静默绕过管理员自定义覆盖价。
+	if ov, ok := s.matchOverride(modelLower); ok {
+		return s.overrideToLiteLLM(ov)
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	// 精确匹配内置 CNY 官方价表（不含前缀/模式兜底），确保带 ":tag" 的基础 CN 模型
+	// （如 deepseek-v4-pro:0813、kimi-k2.6:cloud）在剥 tag 二级识别时仍走 CNY 表与
+	// applyExplicitPriceOverridesLocked，而非落到 catalog USD 价。
+	if !strings.Contains(modelLower, ":") {
+		if pricing := s.lookupExactCNYPricingLocked(modelLower); pricing != nil {
+			return pricing
+		}
+	}
+
 	return s.lookupIdentifiedModelPricingLocked(s.buildModelLookupCandidates(modelLower))
+}
+
+func (s *PricingService) lookupExactCNYPricingLocked(modelLower string) *LiteLLMModelPricing {
+	m := lastSegment(modelLower)
+	if m == "" {
+		return nil
+	}
+	rate := s.cnyToUSDRate()
+	const perToken = 1.0 / 1_000_000.0
+	build := func(cny cnyModelPricing, provider string) *LiteLLMModelPricing {
+		p := &LiteLLMModelPricing{
+			InputCostPerToken:  cny.inputCNY / rate * perToken,
+			OutputCostPerToken: cny.outputCNY / rate * perToken,
+			LiteLLMProvider:    provider,
+			Mode:               "chat",
+		}
+		if cny.hasCache {
+			p.CacheReadInputTokenCost = cny.cacheReadCNY / rate * perToken
+			p.SupportsPromptCaching = true
+		}
+		return s.applyExplicitPriceOverridesLocked(modelLower, p)
+	}
+	kimiKey := strings.ReplaceAll(strings.ReplaceAll(m, "_", "-"), " ", "")
+	if cny, found := kimiMoonshotPricingTable[kimiKey]; found {
+		return build(cny, "moonshot")
+	}
+	if cny, found := deepSeekPricingTable[m]; found {
+		return build(cny, "deepseek")
+	}
+	if cny, found := qwenPricingTable[m]; found {
+		return build(cny, "dashscope")
+	}
+	return nil
 }
 
 func (s *PricingService) buildModelLookupCandidates(modelLower string) []string {
@@ -1887,13 +1960,29 @@ func (s *PricingService) extractBaseName(model string) string {
 		if len(part) == 8 && isNumeric(part) {
 			continue
 		}
-		// 跳过版本号（如 v1:0）
+		// 跳过 Bedrock 版本号（如 v1:0）；非 Bedrock 的 ":tag"（如 3:675b、oss:120b、
+		// mini:free）属于具体型号标签，整段剥掉会把多段名压成无关基础模型（mistral-large、
+		// gpt、gpt-4o），此处返回空串交由二级确定性剥 tag 查价处理。
 		if strings.Contains(part, ":") {
-			continue
+			if isBedrockVersionSegment(part) {
+				continue
+			}
+			return ""
 		}
 		result = append(result, part)
 	}
 	return strings.Join(result, "-")
+}
+
+func isBedrockVersionSegment(part string) bool {
+	if len(part) < 4 || part[0] != 'v' {
+		return false
+	}
+	colon := strings.IndexByte(part, ':')
+	if colon <= 1 || colon == len(part)-1 {
+		return false
+	}
+	return isNumeric(part[1:colon]) && isNumeric(part[colon+1:])
 }
 
 // matchByModelFamily 基于模型系列匹配
@@ -2169,7 +2258,7 @@ func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
 
 	// Remote price mirrors can lag new releases. Never bill GPT Image 2.5 / 2.6
 	// using the older image model's rates when its entry is absent.
-	if model == "gpt-image-2.6-flare" || model == "gpt-image-2.6-sunburst" {
+	if isGPTImage26Model(model) {
 		return openAIGPTImage25FallbackPricing
 	}
 	for _, imageModel := range []string{"gpt-image-2.5-flare", "gpt-image-2.5-sunburst"} {
