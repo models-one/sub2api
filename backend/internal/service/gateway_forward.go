@@ -816,7 +816,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			_ = resp.Body.Close()
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
-			if s.shouldFailoverOn400(respBody) {
+			if hit, _, _ := DetectClaudeSafeguardError(resp.StatusCode, respBody); !hit && s.shouldFailoverOn400(respBody) {
 				upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 				upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 				upstreamDetail := ""
@@ -885,34 +885,50 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 				// ops 上游错误事件（供运维日志/告警定位上游真实错误）并打印失败日志，
 				// 口径与下方未交付内容时的 sseErr 分支一致。
 				var partialSSEErr *sseStreamErrorEventError
+				returnErr := err
 				if errors.As(err, &partialSSEErr) {
-					partialBody := []byte(partialSSEErr.RawData)
-					partialMsg := sanitizeUpstreamErrorMessage(
-						strings.TrimSpace(extractUpstreamErrorMessage(partialBody)),
-					)
-					partialDetail := ""
-					if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
-						maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
-						if maxBytes <= 0 {
-							maxBytes = 2048
+					if MarkClaudeSafeguardError(c, claudeAccountPlatform(account), http.StatusOK, []byte(partialSSEErr.RawData), streamResult.usage) {
+						mark := GetOpsCyberPolicy(c)
+						msg := ""
+						if mark != nil {
+							msg = mark.Message
 						}
-						partialDetail = truncateString(partialSSEErr.RawData, maxBytes)
+						if msg == "" {
+							msg = "Request blocked by upstream safeguards"
+						}
+						setOpsUpstreamError(c, http.StatusBadRequest, msg, truncateString(partialSSEErr.RawData, 2048))
+						MarkResponseCommitted(c)
+						writeGatewayErrorResponse(c, http.StatusBadRequest, "invalid_request_error", msg)
+						returnErr = fmt.Errorf("claude safeguard: %s", msg)
+					} else {
+						partialBody := []byte(partialSSEErr.RawData)
+						partialMsg := sanitizeUpstreamErrorMessage(
+							strings.TrimSpace(extractUpstreamErrorMessage(partialBody)),
+						)
+						partialDetail := ""
+						if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
+							maxBytes := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
+							if maxBytes <= 0 {
+								maxBytes = 2048
+							}
+							partialDetail = truncateString(partialSSEErr.RawData, maxBytes)
+						}
+						appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
+							Platform:           account.Platform,
+							AccountID:          account.ID,
+							AccountName:        account.Name,
+							UpstreamStatusCode: 403,
+							UpstreamRequestID:  resp.Header.Get("x-request-id"),
+							Kind:               "stream_error",
+							Message:            partialMsg,
+							Detail:             partialDetail,
+						})
+						logger.LegacyPrintf("service.gateway",
+							"[Forward] SSE error event in stream (partial delivery, billing delivered tokens): Account=%d(%s) RequestID=%s Body=%s",
+							account.ID, account.Name, resp.Header.Get("x-request-id"),
+							truncateString(partialSSEErr.RawData, 1000),
+						)
 					}
-					appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
-						Platform:           account.Platform,
-						AccountID:          account.ID,
-						AccountName:        account.Name,
-						UpstreamStatusCode: 403,
-						UpstreamRequestID:  resp.Header.Get("x-request-id"),
-						Kind:               "stream_error",
-						Message:            partialMsg,
-						Detail:             partialDetail,
-					})
-					logger.LegacyPrintf("service.gateway",
-						"[Forward] SSE error event in stream (partial delivery, billing delivered tokens): Account=%d(%s) RequestID=%s Body=%s",
-						account.ID, account.Name, resp.Header.Get("x-request-id"),
-						truncateString(partialSSEErr.RawData, 1000),
-					)
 				}
 				// 本分支是上游 partialStreamUsageResult 的替代路径（已交付内容走这里），
 				// 故同样带上上游响应模型审计字段，否则部分计费的记录会丢失该审计列，
@@ -929,10 +945,31 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					FirstTokenMs:                  streamResult.firstTokenMs,
 					ClientDisconnect:              streamResult.clientDisconnect,
 					PartialError:                  true,
-				}, err
+				}, returnErr
 			}
 			var sseErr *sseStreamErrorEventError
 			if errors.As(err, &sseErr) {
+				var partialUsage *ClaudeUsage
+				if streamResult != nil {
+					partialUsage = streamResult.usage
+				}
+				if MarkClaudeSafeguardError(c, claudeAccountPlatform(account), http.StatusOK, []byte(sseErr.RawData), partialUsage) {
+					mark := GetOpsCyberPolicy(c)
+					msg := ""
+					if mark != nil {
+						msg = mark.Message
+					}
+					if msg == "" {
+						msg = "Request blocked by upstream safeguards"
+					}
+					setOpsUpstreamError(c, http.StatusBadRequest, msg, truncateString(sseErr.RawData, 2048))
+					MarkResponseCommitted(c)
+					writeGatewayErrorResponse(c, http.StatusBadRequest, "invalid_request_error", msg)
+					if partial := partialStreamUsageResult(c, resp, streamResult, originalModel, mappedModel, startTime, err); partial != nil {
+						return partial, fmt.Errorf("claude safeguard: %s", msg)
+					}
+					return nil, fmt.Errorf("claude safeguard: %s", msg)
+				}
 				return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, reqModel, c.Writer.Size() != writerSizeBeforeStream)
 			}
 			// 流中断（缺失 terminal 事件、读错误、数据间隔超时等）时保留已观测到的
@@ -943,6 +980,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 			return nil, err
 		}
 		usage = streamResult.usage
+		if usage != nil {
+			UpdateOpsCyberPolicyUsage(c, usage.InputTokens+usage.CacheCreationInputTokens+usage.CacheReadInputTokens, usage.OutputTokens)
+		}
 		firstTokenMs = streamResult.firstTokenMs
 		clientDisconnect = streamResult.clientDisconnect
 	} else {

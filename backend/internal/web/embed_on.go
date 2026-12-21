@@ -114,6 +114,7 @@ func (s *FrontendServer) Middleware() gin.HandlerFunc {
 			cleanPath = "index.html"
 		}
 
+		// For index.html, always serve with injected settings
 		if cleanPath == "index.html" {
 			s.serveIndexHTML(c)
 			return
@@ -131,20 +132,26 @@ func (s *FrontendServer) Middleware() gin.HandlerFunc {
 			return
 		}
 
-		// 不是具体存在的静态资源 → 可能是 prerender 路由（dist/<path>/index.html）
+		// Try local override first
+		if s.tryServeOverride(c, cleanPath) {
+			return
+		}
+
+		// 不是具体存在的静态资源 → 可能是缺失的 /assets/*、prerender 路由（dist/<path>/index.html）
 		// 或 SPA fallback 路由
 		if !s.fileExists(cleanPath) {
+			// Missing embedded files: return 404 + no-store for /assets/* so version
+			// transitions never serve or cache index.html as a JS/CSS bundle.
+			if isEmbeddedAssetPath(cleanPath) {
+				serveMissingAsset(c)
+				return
+			}
 			if s.tryServePrerendered(c, cleanPath) {
 				return
 			}
 			// SPA fallback：用原始空壳，避免把 home prerender 产物当兜底，导致刷新
 			// /dashboard 等路径时先闪一下首页内容再被 Vue 跳到正确视图。
 			s.servePrerenderedHTML(c, s.shellHTML)
-			return
-		}
-
-		// Try local override first
-		if s.tryServeOverride(c, cleanPath) {
 			return
 		}
 
@@ -487,20 +494,32 @@ func ServeEmbeddedFrontend() gin.HandlerFunc {
 			cleanPath = "index.html"
 		}
 
-		if file, err := distFS.Open(cleanPath); err == nil {
-			_ = file.Close()
-			// Try local override first
+		if cleanPath != "index.html" {
 			if tryServeOverrideFile(c, overrideDir, cleanPath) {
 				return
 			}
+		}
+
+		if file, err := distFS.Open(cleanPath); err == nil {
+			_ = file.Close()
 			applyStaticAssetCacheHeaders(c.Writer.Header(), cleanPath)
 			fileServer.ServeHTTP(c.Writer, c.Request)
 			c.Abort()
 			return
 		}
 
+		if cleanPath != "index.html" && isEmbeddedAssetPath(cleanPath) {
+			serveMissingAsset(c)
+			return
+		}
 		serveIndexHTML(c, distFS)
 	}
+}
+
+func serveMissingAsset(c *gin.Context) {
+	c.Header("Cache-Control", missingAssetCacheControl)
+	c.String(http.StatusNotFound, "asset not found")
+	c.Abort()
 }
 
 // tryServeOverrideFile is a standalone version of tryServeOverride for legacy usage.

@@ -163,7 +163,20 @@ import (
 // 合并后的快照同时携带两侧全部字段，本 fork 自己的 28 也已作废，必须越过 28。
 // 守卫测试见 TestAPIKeyService_RejectsV28AuthSnapshotFromEitherLineage 与
 // TestAPIKeyAuthSnapshotVersion_IsPastAllCollidedLineages（lastCollidedVersion = 28）。
-const apiKeyAuthSnapshotVersion = 29
+
+// v30：**第十三次撞号**（v29）。上游 0.2.31 给 group 加 image_price_8k（分组 8K 图片生成定价）
+// 并 bump 到 29；本 fork 上一轮已在 29（第十二次撞号后从 28 抬上来）。两侧 29 语义不同：
+//
+//   - 命中上游血脉的 v29 遗留条目 ⇒ 本 fork 的 merchant/affiliate 字段读成 nil/false
+//     （parent_merchant_id、affiliate_rebate_excluded，要害），merchant 停用守卫与返利排除静默失效。
+//
+//   - 命中本地血脉的 v29 遗留条目 ⇒ Group.ImagePrice8K 读成 nil：配置了 8K 分组图片单价的分组在
+//     8K 生图请求上静默回落默认价（计费口径错误），直到 L2 过期。
+//
+// 合并后的快照同时携带两侧全部字段，本 fork 自己的 29 也已作废，必须越过 29。
+// 守卫测试见 TestAPIKeyService_RejectsV29AuthSnapshotFromEitherLineage 与
+// TestAPIKeyAuthSnapshotVersion_IsPastAllCollidedLineages（lastCollidedVersion = 29）。
+const apiKeyAuthSnapshotVersion = 30
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -548,6 +561,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			ImagePrice1K:                    apiKey.Group.ImagePrice1K,
 			ImagePrice2K:                    apiKey.Group.ImagePrice2K,
 			ImagePrice4K:                    apiKey.Group.ImagePrice4K,
+			ImagePrice8K:                    apiKey.Group.ImagePrice8K,
 			VideoRateIndependent:            apiKey.Group.VideoRateIndependent,
 			VideoRateMultiplier:             apiKey.Group.VideoRateMultiplier,
 			VideoPrice480P:                  apiKey.Group.VideoPrice480P,
@@ -656,6 +670,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			ImagePrice1K:                    snapshot.Group.ImagePrice1K,
 			ImagePrice2K:                    snapshot.Group.ImagePrice2K,
 			ImagePrice4K:                    snapshot.Group.ImagePrice4K,
+			ImagePrice8K:                    snapshot.Group.ImagePrice8K,
 			VideoRateIndependent:            snapshot.Group.VideoRateIndependent,
 			VideoRateMultiplier:             snapshot.Group.VideoRateMultiplier,
 			VideoPrice480P:                  snapshot.Group.VideoPrice480P,
