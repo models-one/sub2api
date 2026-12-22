@@ -2314,6 +2314,7 @@ func setDefaults() {
 		"open.bigmodel.cn",
 		"dashscope.aliyuncs.com",
 		"api.minimaxi.com", // MiniMax CN quota + inference
+		"api.minimax.cn",   // MiniMax mainland M Plan
 		"api.minimax.io",   // MiniMax intl; frozen allowlists must add this host to use the intl site
 		"opencode.ai",
 		"ollama.com",

@@ -6456,7 +6456,7 @@ export default {
     // Error Passthrough Rules
     errorPassthrough: {
       title: '錯誤透傳規則',
-      description: '配置上游錯誤如何返回給客戶端',
+      description: '配置上游錯誤和混合分組無可用帳號時的返回內容',
       createRule: '建立規則',
       editRule: '編輯規則',
       deleteRule: '刪除規則',
@@ -6502,7 +6502,7 @@ export default {
         errorCodesHint: '多個錯誤碼用逗號分隔',
         keywords: '關鍵詞',
         keywordsPlaceholder: '每行一個關鍵詞\ncontext limit\nmodel not supported',
-        keywordsHint: '每行一個關鍵詞，不區分大小寫',
+        keywordsHint: '每行一個關鍵詞，不區分大小寫。填寫 composite_no_available_accounts 可讓此規則僅匹配混合分組選不到帳號的 503。',
         matchMode: '匹配模式',
         platforms: '適用平台',
         platformsHint: '不選擇表示適用於所有平台',

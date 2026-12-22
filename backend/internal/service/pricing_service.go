@@ -178,12 +178,16 @@ var (
 		CacheReadInputTokenCost:   0.2e-6,
 		InputCostPerTokenPriority: 8e-6, OutputCostPerTokenPriority: 40e-6,
 		CacheCreationInputTokenCostPriority: 10e-6, CacheReadInputTokenCostPriority: 0.4e-6,
+		// 同步 5.5/5.6 目录条目（max_output_tokens=128000），避免远端价目缺该字段时
+		// fork 的 output_cap 落到 opus 家族兜底 32000→40000 截断合法长输出。
+		MaxOutputTokens:     128000,
 		SupportsServiceTier: true, LiteLLMProvider: "anthropic", Mode: "chat", SupportsPromptCaching: true,
 	}
 	claudeSonnet55FallbackPricing = &LiteLLMModelPricing{
 		InputCostPerToken: 2e-6, OutputCostPerToken: 10e-6,
 		CacheCreationInputTokenCost: 2.5e-6, CacheCreationInputTokenCostAbove1hr: 4e-6,
 		CacheReadInputTokenCost: 0.1e-6,
+		MaxOutputTokens:         128000,
 		LiteLLMProvider:         "anthropic", Mode: "chat", SupportsPromptCaching: true,
 	}
 	claudeHaiku55FallbackPricing = &LiteLLMModelPricing{
@@ -1906,13 +1910,13 @@ func normalizeModelNameForPricing(model string) string {
 	return normalizeAntigravityClaudeTierAlias(normalizeGeminiThinkingTierAlias(model))
 }
 
-// normalizeAntigravityClaudeTierAlias maps Antigravity's Claude 5.5 thinking-tier
+// normalizeAntigravityClaudeTierAlias maps Antigravity's Claude thinking-tier
 // model IDs (claude-opus-5-5-high, claude-sonnet-5-5-low, ...) to the public base
 // model. Like the Gemini tiers, the suffix selects reasoning depth rather than a
 // separate token rate; without this the IDs fall into substring family matching
 // and are billed as claude-opus-5 / claude-sonnet-4-5.
 func normalizeAntigravityClaudeTierAlias(model string) string {
-	for _, baseModel := range []string{"claude-opus-5-5", "claude-sonnet-5-5"} {
+	for _, baseModel := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6"} {
 		for _, tier := range []string{"-high", "-low", "-medium"} {
 			if model == baseModel+tier {
 				return baseModel
@@ -2000,6 +2004,17 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 			return pricing
 		}
 		return claude52FallbackPricing
+	}
+	// 5.6 has the same published rates as 5.5. Never inherit custom 5.5
+	// prices or let a stale catalog match the more expensive Opus 5 family.
+	if id := claude.Claude56ModelID(model); id != "" {
+		if pricing, ok := s.pricingData[id]; ok {
+			return pricing
+		}
+		if id == "claude-opus-5-6" {
+			return claudeOpus55FallbackPricing
+		}
+		return claudeSonnet55FallbackPricing
 	}
 	if claude.IsOpus55(model) {
 		if pricing, ok := s.pricingData["claude-opus-5-5"]; ok {
@@ -2122,7 +2137,7 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 	for _, pattern := range lookups {
 		for key, pricing := range s.pricingData {
 			keyLower := strings.ToLower(key)
-			if matched.name == "opus-5" && claude.IsOpus55(keyLower) {
+			if matched.name == "opus-5" && (claude.IsOpus55(keyLower) || claude.Claude56ModelID(keyLower) == "claude-opus-5-6") {
 				continue
 			}
 			if strings.Contains(keyLower, pattern) {

@@ -3895,6 +3895,10 @@ export default {
     securityAudit: '安全審計',
     subscribe: '訂閱',
   },
+  pagination: {
+    ofAtLeast: '至少',
+    pageOfAtLeast: '第 {page} 頁，至少 {total} 頁',
+  },
   payment: {
     admin: {
       allowUserRefund: '允許使用者退款',
