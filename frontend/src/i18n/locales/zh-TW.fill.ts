@@ -41,7 +41,7 @@ export default {
       autoPause5hThreshold: '5h 用量閾值(%)',
       autoPause7dDisabled: '禁用 7d 自動暫停',
       autoPause7dThreshold: '7d 用量閾值(%)',
-      autoPauseDisabledHint: '開啟後該帳號永不進入自動暫停（即使全域預設閾值已配置）。',
+      autoPauseDisabledHint: '開啟後該帳號不會因對應的 5h/7d 用量視窗自動暫停（同時作用於平台自動停調閾值和 OpenAI 配額自動暫停）；其他限流或錯誤仍可能觸發臨時不可排程。',
       autoPauseThresholdHint: '留空或填 0 表示使用全域預設閾值（在運維設定中配置）；填具體值則覆蓋全域預設。達到閾值後僅在排程時跳過帳號，不修改 schedulable。',
       autoResetCredit: {
         condition5h: '5h 觸發',
@@ -1312,6 +1312,11 @@ export default {
         unsupportedMatchType: '匹配型別僅支援精確、前綴或後綴',
         unsupportedTo: '轉發值不受當前平台支援',
       },
+      geminiGroundingPricing: {
+        description: '為 Gemini 3 及以上原生文字回應中返回的去重 Google Search 查詢疊加費用。留空或填 0 可關閉這項收費。',
+        price: '每千條搜尋查詢價格（USD）',
+        title: 'Gemini Google Search 搜尋定價',
+      },
       i18nField: {
         add: '新增 {language} 版',
         default: '預設',
@@ -1917,8 +1922,8 @@ export default {
       blockedKeywordsModeWarning: '當前為「{mode}」模式，關鍵詞攔截不會生效；請切換到「前置攔截」模式後再儲存關鍵詞。',
       blockedKeywordsPlaceholder: '每行輸入一個關鍵詞，例如：\n敏感詞1\n敏感詞2',
       blockedKeywordsPreBlockHint: '關鍵詞攔截僅在「前置攔截」模式下生效。',
-      cyberPolicyExcludeBan: 'cyber_policy / Safeguard 不計入封號次數',
-      cyberPolicyExcludeBanHint: '開啟後，上游 cyber_policy 與 Claude Safeguard 攔截不再計入自動封號的違規次數：當次不判定封號，歷史累計亦排除。風控日誌與通知郵件照常。',
+      cyberPolicyExcludeBan: '上游安全拒絕 / 護欄策略不計入封號次數',
+      cyberPolicyExcludeBanHint: '開啟後，上游網路安全策略（cyber_policy）、安全護欄（Claude Safeguard）與上游安全拒絕不再計入自動封號的違規次數：當次不判定封號，歷史累計亦排除（生圖安全拒絕始終僅留證不計入）。風控日誌與通知郵件照常。',
       defaultBlockMessage: '內容審計命中風險規則，請調整輸入後重試',
       engine: '審計引擎',
       engineUnavailable: '目前引擎沒有可用的 Key，API 審計不可用；失敗的請求依現有策略放行。',
@@ -2473,6 +2478,10 @@ export default {
         },
         emailDomainQuota: '非白名單域名限量註冊',
         emailDomainQuotaHint: '開啟後，白名單非空時，其他可註冊主域名各限註冊一個帳戶；關閉時非白名單域名直接拒絕註冊。白名單為空時本開關無效果',
+        frontendUrlAllowlist: '允許的前端地址白名單（多域名）',
+        frontendUrlAllowlistHint: '可選，每行填寫一個 http(s) URL。忘記密碼請求的 Origin 精確匹配白名單中的某一項時，將使用該項配置地址生成重置連結，否則回退到預設前端地址。',
+        frontendUrlAllowlistInvalid: '無效的前端白名單地址：{url}。請填寫不含認證資訊、查詢參數和錨點的完整 http(s) URL。',
+        frontendUrlAllowlistPlaceholder: 'https://mirror.example.com\nhttps://alt.example.com',
       },
       scheduling: {
         accountSchedulingThresholdsDescription: '當帳號當前原生用量視窗（OpenAI Codex/Anthropic 會話，或 Grok 請求/Token 利用率）達到該百分比時，Sub2API 會臨時將其移出排程，直到視窗重置。填 100 表示禁用。',
@@ -2855,6 +2864,10 @@ export default {
       announcements_dwrite: {
         category: '內容',
         label: '建立、發布與修改公告',
+      },
+      claude_dresets_dread: {
+        category: 'Claude',
+        label: '查詢 Claude 剩餘重置次數（不消耗）',
       },
       dashboard_dread: {
         category: '報表',
